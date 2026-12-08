@@ -4,7 +4,17 @@ on:
   schedule:
     # 每周日UTC时间0点执行（北京时间周日上午8点）
     - cron: '0 0 * * 0'
-  workflow_dispatch: # 允许手动触发
+  workflow_dispatch:
+    inputs:
+      reuse_raw:
+        description: "只用主分支现有原始快照重新转换（不重抓）"
+        type: boolean
+        default: false
+        required: false
+
+concurrency:
+  group: disney-feed-publication
+  cancel-in-progress: false
 
 # 添加写入权限以允许推送到仓库
 permissions:
@@ -17,6 +27,7 @@ env:
 
 jobs:
   scrape-and-update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     
@@ -42,7 +53,11 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         
+    - name: Run offline pipeline tests
+      run: python -m unittest discover -s tests -v
+
     - name: Install Playwright and browsers
+      if: inputs.reuse_raw != true
       env:
         PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
       run: |
@@ -81,6 +96,7 @@ jobs:
         
     - name: Run Disney scraper
       id: scraper
+      if: inputs.reuse_raw != true
       env:
         # Playwright 环境变量 - 使用正确的浏览器路径
         PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
@@ -166,7 +182,7 @@ jobs:
         
     - name: Detect price changes and generate changelog
       id: price_changes
-      if: steps.scraper.outputs.scraper_status == 'success' && steps.converter.outputs.converter_status == 'success'
+      if: steps.converter.outputs.converter_status == 'success'
       run: |
         echo "🔍 开始检测 Disney+ 价格变化..."
         python disney_price_change_detector.py
@@ -178,7 +194,7 @@ jobs:
         fi
 
     - name: Archive data with timestamp
-      if: steps.scraper.outputs.scraper_status == 'success' && steps.converter.outputs.converter_status == 'success'
+      if: steps.converter.outputs.converter_status == 'success'
       run: |
         TIMESTAMP=$(date +'%Y%m%d_%H%M%S')
         YEAR=$(date +'%Y')

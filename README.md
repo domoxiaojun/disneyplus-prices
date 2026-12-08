@@ -78,6 +78,13 @@ python disney_price_change_detector.py    # 仅检测价格变化
 python disney_changelog_archiver.py       # 仅归档CHANGELOG (每月运行)
 ```
 
+## 报价口径与验证
+
+- 与周报同时保留本币及人民币折算。只有本币金额改变才计入涨跌；新增/移除代表采集覆盖变化，不能证明当地上线或下线。
+- 同一额外成员报价按其基础方案分别保留；`plan_type=add_on` 不参与独立订阅排名。普通年费必须是年总价，不用“年付折合每月”冒充。
+- 可在主分支手动运行工作流，勾选 `reuse_raw` 用现有原始快照和新汇率重新生成并发布，无须重抓。
+- 本地归档回归无需网络与密钥：`python -m unittest discover -s tests -v`。
+
 ## 🤖 GitHub Actions 自动化
 
 ### 自动化工作流
