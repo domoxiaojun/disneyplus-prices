@@ -24,12 +24,6 @@ api_key = os.getenv('API_KEY')
 if api_key:
     API_KEYS.append(api_key)
 
-# 如果没有环境变量，使用默认密钥（仅用于本地开发测试）
-if not API_KEYS:
-    print("错误：未找到API密钥！")
-    print("请设置环境变量 API_KEY 或在 .env 文件中配置")
-    print("获取免费API密钥: https://openexchangerates.org/")
-    exit(1)
 API_URL_TEMPLATE = "https://openexchangerates.org/api/latest.json?app_id={}"
 INPUT_JSON_PATH = 'disneyplus_prices.json' # Input JSON file path
 OUTPUT_JSON_PATH = 'disneyplus_prices_processed.json' # New output file path
@@ -85,7 +79,7 @@ COUNTRY_INFO = {
     "BE": {"name_en": "Belgium","name_cn": "比利时","currency": "EUR","symbol": "€","decimal": ".","thousand": ","},
     "BR": {"name_en": "Brazil","name_cn": "巴西","currency": "BRL","symbol": "R$","decimal": ",","thousand": "."},
     "AT": {"name_en": "Austria","name_cn": "奥地利","currency": "EUR","symbol": "€","decimal": ".","thousand": ","},
-    "PE": {"name_en": "Peru","name_cn": "秘鲁","currency": "PEN","symbol": "PEN","decimal": ".","thousand": ","},
+    "PE": {"name_en": "Peru","name_cn": "秘鲁","currency": "PEN","symbol": "PEN","decimal": ",","thousand": "."},
     "GR": {"name_en": "Greece","name_cn": "希腊","currency": "EUR","symbol": "€","decimal": ".","thousand": ","},
     "RO": {"name_en": "Romania","name_cn": "罗马尼亚","currency": "RON","symbol": "Lei","decimal": ".","thousand": ","},
     "PA": {"name_en": "Panama","name_cn": "巴拿马","currency": "USD","symbol": "$","decimal": ".","thousand": ","},
@@ -133,7 +127,10 @@ PLAN_NAME_MAP = {
      # Turkish
     "disney+ with ads": "Disney+ Standard with Ads", "disney+ without ads": "Disney+ Premium",
     # Generic
-    "disney+ basic": "Disney+ Basic"
+    "disney+ basic": "Disney+ Basic",
+    "disney+ standard with ads": "Disney+ Standard with Ads",
+    "extra gebruiker": "Extra Member",
+    "extra member": "Extra Member",
 }
 
 # Currency Symbols/Codes to Standard API Codes (e.g., TWD)
@@ -188,152 +185,89 @@ def standardize_plan_name(original_name):
     return ' '.join(original_name.strip().split()).title()
 
 
-def clean_and_convert_price(raw_amount_str, country_formatting):
-    """Cleans price string based on country formatting and converts to Decimal."""
-    # (Function remains the same as V4)
-    if not raw_amount_str: return None
-    decimal_separator = country_formatting.get('decimal', '.')
-    thousand_separator = country_formatting.get('thousand', ',')
-    amount_str = re.sub(r'(?:[€£$¥]|(?:[A-Z]{2,3}\$?))\s*', '', raw_amount_str, flags=re.IGNORECASE).strip()
-    amount_str = re.sub(r'\s*(?:[€£$¥]|(?:[A-Z]{2,3}\$?))', '', amount_str, flags=re.IGNORECASE).strip()
-    if thousand_separator: amount_str = amount_str.replace(thousand_separator, '')
-    if decimal_separator != '.': amount_str = amount_str.replace(decimal_separator, '.')
-    if amount_str.count('.') > 1:
-        parts = amount_str.split('.')
-        amount_str = parts[0] + '.' + ''.join(parts[1:])
-    try:
-        if not amount_str: return None
-        return Decimal(amount_str)
-    except InvalidOperation:
-         original_cleaned = re.sub(r'\s', '', raw_amount_str)
-         only_digits_and_thousand = all(c.isdigit() or c == thousand_separator for c in original_cleaned if not c.isalpha() and c not in ['€','£','$','¥'])
-         if only_digits_and_thousand and thousand_separator:
-             try:
-                  int_str = original_cleaned.replace(thousand_separator, '')
-                  if int_str: return Decimal(int_str)
-             except InvalidOperation: pass
-         print(f"警告：无法将清理后的字符串 '{amount_str}' (来自 '{raw_amount_str}') 转换为 Decimal。")
-         return None
-    except Exception as e:
-        print(f"警告：转换价格时发生意外错误 '{amount_str}' (来自 '{raw_amount_str}'). 错误: {e}")
+STANDALONE_NAMES = {
+    "Disney+", "Disney+ Basic", "Disney+ Standard",
+    "Disney+ Standard with Ads", "Disney+ Premium",
+}
+_CURRENCY_MARKERS = {k: v for k, v in CURRENCY_SYMBOLS_TO_CODES.items() if k != "$"}
+_CURRENCY_MARKERS.update({v["currency"].lower(): v["currency"] for v in COUNTRY_INFO.values()})
+_CURRENCY_MARKERS.update({"nt$": "TWD", "us$": "USD", "au$": "AUD", "c$": "CAD"})
+_MARKER = "|".join(re.escape(x) for x in sorted(_CURRENCY_MARKERS, key=len, reverse=True)) + r"|\$"
+_MARKER = rf"(?:{_MARKER})"
+_MONEY = rf"(?:(?P<prefix>{_MARKER})\s*)?(?:\$\s*)?(?P<amount>\d+(?:[.,'’\u00a0\u202f]\d+)*)(?:\s*(?P<suffix>{_MARKER})(?![a-z]))?"
+_MONTH = r"monthly|mensual|mensuel|mensal|maandelijks|monatlich|mes|mois|month"
+_YEAR = r"annual|anual|annuel|jaarlijks|jährlich|yearly|year"
+_PERIOD = rf"(?P<period>{_MONTH}|{_YEAR})\b"
+_PREFIX_PRICE = re.compile(rf"\b{_PERIOD}\s*:\s*{_MONEY}", re.I)
+_SUFFIX_PRICE = re.compile(rf"{_MONEY}\s*(?:/|por\s+|per\s+)?\s*{_PERIOD}", re.I)
+_MONEY_RE = re.compile(_MONEY, re.I)
+_ADDON_LABEL = re.compile(r"(?P<label>Disney\+[^:]*?|Monthly\s*\([^)]*\))\s*:\s*", re.I)
+
+
+def _money_value(match, country):
+    markers = [match.group("prefix"), match.group("suffix")]
+    explicit = {_CURRENCY_MARKERS[m.lower()] for m in markers if m and m != "$"}
+    if len(explicit) > 1:
         return None
+    currency = next(iter(explicit), country.get("currency"))
+    raw = re.sub(r"['’\u00a0\u202f]", "", match.group("amount"))
+    decimal = country.get("decimal", ".")
+    # 拉美美元报价的小数点格式与本币不同。
+    if currency != country.get("currency") and currency == "USD":
+        decimal = "."
+    thousands = "," if decimal == "." else "."
+    raw = raw.replace(thousands, "").replace(decimal, ".")
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        return None
+    return (value, currency) if value > 0 and currency else None
 
 
 def extract_prices_and_currency(price_text, country_details):
-    """Extracts monthly/annual prices and determines currency, using country formatting and refined symbol logic."""
-    prices = {}
-    default_currency_code = country_details.get('currency')
-    default_symbol = country_details.get('symbol')
-    country_formatting = {
-        'decimal': country_details.get('decimal', '.'),
-        'thousand': country_details.get('thousand', ',')
-    }
-
-    # --- Refined Currency Detection ---
-    detected_code = default_currency_code # Start with default
-
-    # 1. Check for explicit 3-letter codes first
-    code_match = re.search(r'\b([A-Z]{3})\b', price_text)
-    if code_match:
-        explicit_code = code_match.group(1)
-        # Check if this code is known in our map or default
-        if explicit_code in CURRENCY_SYMBOLS_TO_CODES.values() or explicit_code == default_currency_code:
-             if explicit_code != detected_code:
-                  print(f"  注意：检测到明确代码 '{explicit_code}'，与默认 '{detected_code}' 不同。使用 '{explicit_code}'。")
-                  detected_code = explicit_code
-        #else: # Optional: Warn about unknown 3-letter codes?
-
-    # 2. If no overriding code found yet, check for specific symbols (longest first)
-    if detected_code == default_currency_code:
-        # Sort symbols by length desc to match longer/specific ones first (e.g., 'HK$' before '$')
-        sorted_symbols = sorted(CURRENCY_SYMBOLS_TO_CODES.keys(), key=len, reverse=True)
-        found_symbol_code = None
-        specific_symbol_matched = False
-
-        for symbol_key in sorted_symbols:
-             # Use word boundaries for letter-based symbols/codes
-             pattern = r'\b' + re.escape(symbol_key) + r'\b' if symbol_key.isalpha() else re.escape(symbol_key)
-             # Use case-insensitivity for matching
-             if re.search(pattern, price_text, re.IGNORECASE):
-                 potential_code = CURRENCY_SYMBOLS_TO_CODES[symbol_key.lower()]
-
-                 # *** Prioritization Logic ***
-                 # A. If this symbol matches the default country's specific symbol, strongly prefer it.
-                 if default_symbol and symbol_key.lower() == default_symbol.lower():
-                      found_symbol_code = potential_code
-                      specific_symbol_matched = True
-                      print(f"  调试：匹配到默认符号 '{symbol_key}' -> '{potential_code}'。")
-                      break # Found the most specific match for this country
-
-                 # B. If it's not the default symbol, but is a specific symbol (not generic '$'), store it.
-                 elif symbol_key != '$':
-                      if found_symbol_code is None: # Store the first specific non-'$' match
-                           found_symbol_code = potential_code
-                           print(f"  调试：匹配到特定符号 '{symbol_key}' -> '{potential_code}'。")
-                           # Don't break yet, maybe a longer specific one exists
-
-                 # C. If it's the generic '$'
-                 elif symbol_key == '$':
-                      # Only consider '$' if no other specific symbol was found yet
-                      if found_symbol_code is None:
-                            # If the default currency is already USD/CAD/AUD etc., '$' confirms it.
-                           if default_currency_code in ['USD', 'CAD', 'AUD', 'NZD', 'MXN', 'SGD', 'HKD']: # Currencies that might use '$' or variant
-                                found_symbol_code = potential_code # Map '$' to USD by default here
-                                print(f"  调试：匹配到通用 '$'，默认货币 ({default_currency_code}) 使用 '$'，映射到 '{potential_code}'。")
-                           else:
-                                # Default currency DOES NOT use '$'. Finding '$' is ambiguous.
-                                # Do not override the default unless explicit 'USD' text is found later.
-                                print(f"  调试：匹配到通用 '$'，但默认货币 ({default_currency_code}) 不使用。暂时忽略。")
-                                pass # Stick with the default_currency_code for now.
-
-        # Use the found code if it's specific or confirms the default
-        if found_symbol_code and (specific_symbol_matched or found_symbol_code != 'USD' or default_currency_code in ['USD', 'CAD', 'AUD', 'NZD', 'MXN', 'SGD', 'HKD']):
-             if found_symbol_code != detected_code:
-                  print(f"  注意：检测到符号代码 '{found_symbol_code}'，与默认 '{detected_code}' 不同。使用 '{found_symbol_code}'。")
-                  detected_code = found_symbol_code
-
-    # --- Final Currency Code ---
-    final_currency_code = detected_code
-    if not final_currency_code:
-        print(f"警告：国家/地区 {country_details.get('name_en')} 最终无法确定货币代码。")
+    """解析直接报价；不把年付折合月价或第三方渠道价格当作直接报价。"""
+    text = price_text.split("If you are billed through", 1)[0]
+    matches = sorted(
+        [*_PREFIX_PRICE.finditer(text), *_SUFFIX_PRICE.finditer(text)],
+        key=lambda match: match.start(),
+    )
+    values = {}
+    for match in matches:
+        if any(start <= match.start() < end for start, end in values.get("_spans", [])):
+            continue
+        period = "annual" if re.fullmatch(_YEAR, match.group("period"), re.I) else "monthly"
+        values.setdefault("_spans", []).append(match.span())
+        if period == "annual" and re.match(r"\s*(?:por mês|per month|/month)", text[match.end():], re.I):
+            continue
+        value = _money_value(match, country_details)
+        if value:
+            values.setdefault(period, value)
+    values.pop("_spans", None)
+    if not values and not matches:
+        # 无周期的单项报价（例如仅列币种与金额）。
+        match = _MONEY_RE.match(text.strip())
+        if match and (value := _money_value(match, country_details)):
+            values["monthly"] = value
+    currencies = {currency for _, currency in values.values()}
+    if len(currencies) > 1:
         return {}, None
+    return {period: amount for period, (amount, _) in values.items()}, next(iter(currencies), None)
 
-    # --- Price Extraction (remains the same as V4) ---
-    patterns = {
-        'monthly': r'(?:monthly|mensual|mensuel|maandelijks|monatlich|month|/month)\s*:?\s*([€£$¥]?\s?[\d.,]+(?:\s?[A-Z]{3}\$?)?)',
-        'annual':  r'(?:annual|anual|annuel|jaarlijks|jährlich|year|/year)\s*:?\s*([€£$¥]?\s?[\d.,]+(?:\s?[A-Z]{3}\$?)?)'
-    }
-    cleaned_text = price_text.replace('\n', ' ').strip()
-    for period, pattern in patterns.items():
-        matches = re.findall(pattern, cleaned_text, re.IGNORECASE)
-        if matches:
-            raw_amount = matches[-1].strip()
-            decimal_price = clean_and_convert_price(raw_amount, country_formatting)
-            if decimal_price is not None: prices[period] = decimal_price
 
-    # Fallback for formats like "HK$81/month or HK$810/year"
-    if not prices or len(prices) < 2:
-         simple_matches = re.findall(r'([A-Z]{2,3}\$?|[€£$¥])\s?([\d.,]+)\s?/(month|year)', cleaned_text, re.IGNORECASE)
-         if len(simple_matches) >= 1 :
-             for curr_sym, amount_str, period_str in simple_matches:
-                 period_key = 'monthly' if 'month' in period_str.lower() else 'annual'
-                 if period_key not in prices:
-                     decimal_price = clean_and_convert_price(amount_str, country_formatting)
-                     if decimal_price is not None: prices[period_key] = decimal_price
-
-    # Fallback for single price entries
-    if not prices:
-        single_price_match = re.search(r'(?:[A-Z]{2,3}\$?|[€£$¥])\s*([\d.,]+)|([\d.,]+)\s*(?:[A-Z]{2,3}\$?|[€£$¥])', cleaned_text, re.IGNORECASE)
-        raw_amount = None
-        if single_price_match: raw_amount = single_price_match.group(1) or single_price_match.group(2)
-        else:
-             numeric_match = re.search(r'([\d.,]+)', cleaned_text)
-             if numeric_match: raw_amount = numeric_match.group(1)
-        if raw_amount:
-            decimal_price = clean_and_convert_price(raw_amount, country_formatting)
-            if decimal_price is not None: prices['monthly'] = decimal_price # Assume monthly
-
-    return prices, final_currency_code
+def _addon_rates(text, country):
+    """保留额外成员随基础方案变化的费率，不挑一条代表整个市场。"""
+    labels = list(_ADDON_LABEL.finditer(text))
+    for i, match in enumerate(labels):
+        end = labels[i + 1].start() if i + 1 < len(labels) else len(text)
+        quote = _MONEY_RE.match(text[match.end():end].strip())
+        if quote and (value := _money_value(quote, country)):
+            label = match.group("label").strip()
+            label = re.sub(r"^Monthly\s*\((.*)\)$", r"\1", label, flags=re.I)
+            yield label, value
+    if not labels:
+        prices, currency = extract_prices_and_currency(text, country)
+        if prices.get("monthly"):
+            yield None, (prices["monthly"], currency)
 
 
 def convert_to_cny(amount, currency_code, rates):
@@ -342,10 +276,10 @@ def convert_to_cny(amount, currency_code, rates):
     if not isinstance(amount, Decimal): return None
     if not rates or not currency_code or currency_code not in rates or 'CNY' not in rates: return None
     try:
-        cny_rate = Decimal(rates['CNY'])
+        cny_rate = Decimal(str(rates['CNY']))
         if currency_code == 'USD': cny_amount = amount * cny_rate
         else:
-            original_rate = Decimal(rates[currency_code])
+            original_rate = Decimal(str(rates[currency_code]))
             if original_rate == 0:
                  print(f"警告：{currency_code} 的汇率为零。")
                  return None
@@ -416,84 +350,61 @@ def sort_by_premium_plan_cny(processed_data):
         
     return sorted_data
 
-# --- Main Script ---
-
-# 1. Fetch Exchange Rates
-print("正在获取汇率...")
-exchange_rates = get_exchange_rates(API_KEYS, API_URL_TEMPLATE)
-if not exchange_rates: exit()
-else:
-    print(f"基础货币: USD。找到 {len(exchange_rates)} 个汇率。")
-    if 'CNY' in exchange_rates: print(f"USD 到 CNY 汇率: {exchange_rates['CNY']:.4f}")
-    else: print("警告：获取的数据中未找到 CNY 汇率！")
-
-# 2. Load Input JSON
-print(f"正在从 {INPUT_JSON_PATH} 加载数据...")
-try:
-    with open(INPUT_JSON_PATH, 'r', encoding='utf-8') as f: data = json.load(f)
-    print("数据加载成功。")
-except FileNotFoundError: print(f"错误：输入文件未找到于 {INPUT_JSON_PATH}"); exit()
-except json.JSONDecodeError as e: print(f"错误：无法解码来自 {INPUT_JSON_PATH} 的 JSON: {e}"); exit()
-except Exception as e: print(f"加载文件时发生意外错误: {e}"); exit()
-
-# 3. Process Data
-print("正在处理订阅数据...")
-processed_data = {}
-
-for country_iso, plans in data.items():
-    if country_iso not in COUNTRY_INFO:
-        print(f"警告：跳过国家/地区 {country_iso} - 在 COUNTRY_INFO 中未找到信息。")
-        continue
-
-    country_details = COUNTRY_INFO[country_iso]
-    country_name_cn = country_details.get('name_cn', country_details.get('name_en', country_iso))
-    processed_plans_list = []
-    print(f"正在处理 {country_name_cn} ({country_iso})...")
-
-    for plan_info in plans:
-        original_plan_name = plan_info.get('plan', 'Unknown Plan')
-        price_text = plan_info.get('price', '')
-        if not price_text:
-            print(f"  跳过计划 '{original_plan_name}' - 无价格文本。")
+def process_prices(data, rates):
+    processed = {}
+    for country_iso, plans in data.items():
+        country = COUNTRY_INFO.get(country_iso)
+        if not country:
             continue
+        rows = []
+        for plan in plans:
+            name = standardize_plan_name(plan["plan"])
+            text = plan.get("price", "")
+            if name == "Extra Member":
+                quotes = [
+                    (f"{name} — {base}" if base else name, {"monthly": amount}, currency, "add_on", base)
+                    for base, (amount, currency) in _addon_rates(text, country)
+                ]
+            else:
+                prices, currency = extract_prices_and_currency(text, country)
+                kind = "standalone" if name in STANDALONE_NAMES else (
+                    "add_on" if "add-on" in name.lower() or name in {"Starz", "Paramount+ With Showtime"}
+                    else "other"
+                )
+                quotes = [(name, prices, currency, kind, None)]
+            for display_name, prices, currency, kind, base in quotes:
+                if not prices:
+                    continue
+                row = {"plan_name": display_name, "currency_code": currency, "plan_type": kind}
+                if base:
+                    row["base_plan"] = base
+                for period in ("monthly", "annual"):
+                    amount = prices.get(period)
+                    row[f"{period}_price_original"] = f"{currency} {amount}" if amount is not None else None
+                    converted = convert_to_cny(amount, currency, rates)
+                    row[f"{period}_price_cny"] = f"CNY {converted}" if converted is not None else None
+                rows.append(row)
+        if rows:
+            processed[country_iso] = {"name_cn": country["name_cn"], "plans": rows}
+    return sort_by_premium_plan_cny(processed)
 
-        standard_plan_name = standardize_plan_name(original_plan_name)
-        extracted_prices, final_currency_code = extract_prices_and_currency(price_text, country_details)
 
-        plan_output = {
-            "plan_name": standard_plan_name,
-            "currency_code": final_currency_code if final_currency_code else "N/A",
-            "monthly_price_original": None, "monthly_price_cny": None,
-            "annual_price_original": None, "annual_price_cny": None,
-        }
+def main():
+    if not API_KEYS:
+        raise SystemExit("请在环境变量或 .env 中配置 API_KEY")
+    rates = get_exchange_rates(API_KEYS, API_URL_TEMPLATE)
+    if not rates or not rates.get("CNY"):
+        raise SystemExit("无法取得有效的人民币汇率，未写入价格文件")
+    with open(INPUT_JSON_PATH, encoding="utf-8") as stream:
+        data = json.load(stream)
+    result = process_prices(data, rates)
+    if not result["_top_10_cheapest_premium_plans"]["data"]:
+        raise SystemExit("未解析出可用的 Premium 报价，未写入价格文件")
+    temp_path = f"{OUTPUT_JSON_PATH}.tmp"
+    with open(temp_path, "w", encoding="utf-8") as stream:
+        json.dump(result, stream, ensure_ascii=False, indent=2)
+    os.replace(temp_path, OUTPUT_JSON_PATH)
 
-        if not final_currency_code: print(f"  警告：计划 '{standard_plan_name}' 无法检测到货币，无法进行转换。")
-        else:
-            if 'monthly' in extracted_prices and extracted_prices['monthly'] is not None:
-                monthly_price = extracted_prices['monthly']
-                plan_output["monthly_price_original"] = f"{final_currency_code} {monthly_price}"
-                cny_equiv = convert_to_cny(monthly_price, final_currency_code, exchange_rates)
-                if cny_equiv is not None: plan_output["monthly_price_cny"] = f"CNY {cny_equiv}"
 
-            if 'annual' in extracted_prices and extracted_prices['annual'] is not None:
-                annual_price = extracted_prices['annual']
-                plan_output["annual_price_original"] = f"{final_currency_code} {annual_price}"
-                cny_equiv = convert_to_cny(annual_price, final_currency_code, exchange_rates)
-                if cny_equiv is not None: plan_output["annual_price_cny"] = f"CNY {cny_equiv}"
-
-        processed_plans_list.append(plan_output)
-
-    if processed_plans_list:
-        processed_data[country_iso] = {"name_cn": country_name_cn, "plans": processed_plans_list}
-    else: print(f"  未找到 {country_name_cn} ({country_iso}) 的可处理计划。")
-
-# 4. Sort data and add Top 10
-sorted_data = sort_by_premium_plan_cny(processed_data)
-
-# 5. Output Processed Data
-print(f"正在将处理后的数据保存到 {OUTPUT_JSON_PATH}...")
-try:
-    with open(OUTPUT_JSON_PATH, 'w', encoding='utf-8') as f:
-        json.dump(sorted_data, f, ensure_ascii=False, indent=2)
-    print("处理完成。输出已保存。")
-except Exception as e: print(f"保存输出文件时出错: {e}")
+if __name__ == "__main__":
+    main()

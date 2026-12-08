@@ -10,6 +10,8 @@ import os
 import re
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
+from decimal import Decimal, InvalidOperation
+
 import glob
 
 class DisneyPriceChangeDetector:
@@ -71,19 +73,19 @@ class DisneyPriceChangeDetector:
                     ))
 
                 for period, period_label, price_cny, price_original, currency in candidates:
-                    parsed_price = self._parse_cny_value(price_cny)
-                    if parsed_price is None:
+                    native = self._native_price(price_original, currency)
+                    if native is None:
                         continue
-
                     display_plan = f"{plan_name}（{period_label}）" if period_label else plan_name
-                    key = f"{country}_{plan_name}_{period}"
+                    key = (country, " ".join(plan_name.casefold().split()), period)
                     prices[key] = {
                         'country': country,
                         'country_name': country_name,
                         'plan': display_plan,
-                        'price_cny': parsed_price,
-                        'price_original': price_original or 'N/A',
-                        'currency': currency or 'N/A',
+                        'price_cny': self._parse_cny_value(price_cny),
+                        'price_original': f"{native[0]} {native[1]}",
+                        'native': native,
+                        'currency': native[0],
                     }
 
         return prices
@@ -122,125 +124,102 @@ class DisneyPriceChangeDetector:
             print(f"JSON格式错误: {file_path}")
             return {}
     
-    def compare_prices(self, old_data: Dict, new_data: Dict) -> List[Dict]:
-        """对比价格变化"""
-        changes = []
+    @staticmethod
+    def _native_price(value, currency):
+        if value is None:
+            return None
+        text = str(value).strip()
+        explicit = re.fullmatch(r"([A-Za-z]{3})\s+(.+)", text)
+        if explicit:
+            currency, text = explicit.groups()
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Za-z]{3}", currency):
+            return None
+        try:
+            amount = Decimal(text.replace(",", ""))
+        except InvalidOperation:
+            return None
+        return (currency.upper(), amount) if amount.is_finite() and amount > 0 else None
 
+    def compare_prices(self, old_data: Dict, new_data: Dict, previous_raw: Dict | None = None) -> List[Dict]:
+        """用本币金额判断调价；只把 CNY 变化计入折算项。"""
         old_prices = self._extract_price_entries(old_data)
+        if previous_raw:
+            from disney_rate_converter import process_prices
+
+            # 重解析旧原始快照，避免解析修复被误报为促销或新方案。
+            reparsed = self._extract_price_entries(process_prices(previous_raw, {}))
+            for key, price in reparsed.items():
+                original = old_prices.get(key)
+                if original and original["native"] == price["native"]:
+                    price["price_cny"] = original["price_cny"]
+            old_prices = reparsed
+
         new_prices = self._extract_price_entries(new_data)
-        
-        # 对比价格变化
-        for key, new_price in new_prices.items():
-            if key in old_prices:
-                old_price = old_prices[key]
-                old_cny = old_price['price_cny']
-                new_cny = new_price['price_cny']
-                
-                if abs(old_cny - new_cny) > 0.01:  # 价格变化超过0.01元
-                    change_amount = new_cny - old_cny
-                    change_percent = (change_amount / old_cny) * 100 if old_cny > 0 else 0
-                    
-                    changes.append({
-                        'country': new_price['country'],
-                        'country_name': new_price['country_name'],
-                        'plan': new_price['plan'],
-                        'old_price_cny': old_cny,
-                        'new_price_cny': new_cny,
-                        'change_amount': change_amount,
-                        'change_percent': change_percent,
-                        'price_original': new_price['price_original'],
-                        'currency': new_price['currency'],
-                        'type': 'price_change'
-                    })
+        changes = []
+        for key in sorted(old_prices.keys() | new_prices.keys()):
+            old, new = old_prices.get(key), new_prices.get(key)
+            current = new or old
+            old_cny = old['price_cny'] if old else None
+            new_cny = new['price_cny'] if new else None
+            previous = old['native'] if old else None
+            latest = new['native'] if new else None
+            change_amount = None
+            change_percent = None
+            if not old:
+                kind = 'new_plan'
+            elif not new:
+                kind = 'removed_plan'
+            elif previous[0] != latest[0]:
+                kind = 'currency_change'
+            elif previous[1] != latest[1]:
+                kind = 'price_change'
+                change_amount = float(latest[1] - previous[1])
+                change_percent = float((latest[1] / previous[1] - 1) * 100)
+            elif old_cny is not None and new_cny is not None and old_cny != new_cny:
+                kind = 'fx_change'
             else:
-                # 新增的套餐
-                changes.append({
-                    'country': new_price['country'],
-                    'country_name': new_price['country_name'],
-                    'plan': new_price['plan'],
-                    'new_price_cny': new_price['price_cny'],
-                    'price_original': new_price['price_original'],
-                    'currency': new_price['currency'],
-                    'type': 'new_plan'
-                })
-        
-        # 检查删除的套餐
-        for key, old_price in old_prices.items():
-            if key not in new_prices:
-                changes.append({
-                    'country': old_price['country'],
-                    'country_name': old_price['country_name'],
-                    'plan': old_price['plan'],
-                    'old_price_cny': old_price['price_cny'],
-                    'price_original': old_price['price_original'],
-                    'currency': old_price['currency'],
-                    'type': 'removed_plan'
-                })
-        
+                continue
+            changes.append({
+                'country': current['country'],
+                'country_name': current['country_name'],
+                'plan': current['plan'],
+                'type': kind,
+                'old_price_cny': old_cny,
+                'new_price_cny': new_cny,
+                'old_price_original': old['price_original'] if old else None,
+                'price_original': new['price_original'] if new else None,
+                'currency': current['currency'],
+                'change_amount': change_amount,
+                'change_percent': change_percent,
+            })
         return changes
-    
+
     def generate_changelog_content(self, changes: List[Dict], date: str) -> str:
-        """生成changelog内容"""
         if not changes:
-            return f"## {date}\n\n✅ **无价格变化** - 所有套餐价格保持稳定\n\n"
-        
-        content = f"## {date}\n\n"
-        
-        # 统计变化
-        price_increases = [c for c in changes if c['type'] == 'price_change' and c['change_amount'] > 0]
-        price_decreases = [c for c in changes if c['type'] == 'price_change' and c['change_amount'] < 0]
-        new_plans = [c for c in changes if c['type'] == 'new_plan']
-        removed_plans = [c for c in changes if c['type'] == 'removed_plan']
-        
-        content += f"📊 **变化概览**: {len(changes)} 项变化\n"
-        if price_increases:
-            content += f"- 📈 涨价: {len(price_increases)} 个套餐\n"
-        if price_decreases:
-            content += f"- 📉 降价: {len(price_decreases)} 个套餐\n"
-        if new_plans:
-            content += f"- 🆕 新增: {len(new_plans)} 个套餐\n"
-        if removed_plans:
-            content += f"- ❌ 移除: {len(removed_plans)} 个套餐\n"
-        content += "\n"
-        
-        # 涨价详情
-        if price_increases:
-            content += "### 📈 价格上涨\n\n"
-            price_increases.sort(key=lambda x: x['change_percent'], reverse=True)
-            for change in price_increases:
-                content += f"- **{change['country_name']} ({change['country']}) - {change['plan']}**\n"
-                content += f"  - 原价: ¥{change['old_price_cny']:.2f} | 现价: ¥{change['new_price_cny']:.2f}\n"
-                content += f"  - 涨幅: ¥{change['change_amount']:.2f} (+{change['change_percent']:.1f}%)\n"
-                content += f"  - 当地价格: {change['price_original']} {change['currency']}\n\n"
-        
-        # 降价详情
-        if price_decreases:
-            content += "### 📉 价格下降\n\n"
-            price_decreases.sort(key=lambda x: x['change_percent'])
-            for change in price_decreases:
-                content += f"- **{change['country_name']} ({change['country']}) - {change['plan']}**\n"
-                content += f"  - 原价: ¥{change['old_price_cny']:.2f} | 现价: ¥{change['new_price_cny']:.2f}\n"
-                content += f"  - 降幅: ¥{abs(change['change_amount']):.2f} ({change['change_percent']:.1f}%)\n"
-                content += f"  - 当地价格: {change['price_original']} {change['currency']}\n\n"
-        
-        # 新增套餐
-        if new_plans:
-            content += "### 🆕 新增套餐\n\n"
-            for change in new_plans:
-                content += f"- **{change['country_name']} ({change['country']}) - {change['plan']}**\n"
-                content += f"  - 价格: ¥{change['new_price_cny']:.2f}\n"
-                content += f"  - 当地价格: {change['price_original']} {change['currency']}\n\n"
-        
-        # 移除套餐
-        if removed_plans:
-            content += "### ❌ 移除套餐\n\n"
-            for change in removed_plans:
-                content += f"- **{change['country_name']} ({change['country']}) - {change['plan']}**\n"
-                content += f"  - 原价格: ¥{change['old_price_cny']:.2f}\n"
-                content += f"  - 当地价格: {change['price_original']} {change['currency']}\n\n"
-        
-        return content
-    
+            return f"## {date}\n\n✅ **无价格变化** - 未发现当地报价或人民币折算变化\n\n"
+        groups = [
+            ("📈 本币涨价", [c for c in changes if c['type'] == 'price_change' and c['change_amount'] > 0]),
+            ("📉 本币降价", [c for c in changes if c['type'] == 'price_change' and c['change_amount'] < 0]),
+            ("🔄 报价币种变化（不计作涨跌）", [c for c in changes if c['type'] == 'currency_change']),
+            ("🆕 新收录报价", [c for c in changes if c['type'] == 'new_plan']),
+            ("❌ 不再收录的报价", [c for c in changes if c['type'] == 'removed_plan']),
+        ]
+        fx = sum(c['type'] == 'fx_change' for c in changes)
+        content = f"## {date}\n\n📊 **变化概览**: {len(changes)} 项变化\n"
+        if fx:
+            content += f"- 💱 仅人民币折算变化: {fx} 项（本币未变，明细见 JSON）\n"
+        for title, items in groups:
+            if items:
+                content += f"- {title}: {len(items)} 项\n"
+        for title, items in groups:
+            if items:
+                content += f"\n### {title}\n\n"
+                for c in items:
+                    old = c['old_price_original'] or "—"
+                    new = c['price_original'] or "—"
+                    content += f"- **{c['country_name']} ({c['country']}) - {c['plan']}**: {old} → {new}\n"
+        return content + "\n"
+
     def update_changelog(self, new_content: str):
         """更新changelog文件"""
         if not os.path.exists(self.changelog_file):
@@ -317,6 +296,8 @@ class DisneyPriceChangeDetector:
             'price_decreases': len([c for c in changes if c['type'] == 'price_change' and c['change_amount'] < 0]),
             'new_plans': len([c for c in changes if c['type'] == 'new_plan']),
             'removed_plans': len([c for c in changes if c['type'] == 'removed_plan']),
+            'fx_changes': sum(c['type'] == 'fx_change' for c in changes),
+            'currency_changes': sum(c['type'] == 'currency_change' for c in changes),
             'changes': changes
         }
         
@@ -384,7 +365,9 @@ class DisneyPriceChangeDetector:
             return 0, ""
         
         # 对比价格
-        changes = self.compare_prices(old_data, new_data)
+        raw_archive = latest_archive.replace("disneyplus_prices_processed_", "disneyplus_prices_")
+        previous_raw = self.load_price_data(raw_archive) if os.path.isfile(raw_archive) else None
+        changes = self.compare_prices(old_data, new_data, previous_raw)
         
         # 生成报告
         date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
