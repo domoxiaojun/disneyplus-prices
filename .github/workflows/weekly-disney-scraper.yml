@@ -122,25 +122,13 @@ jobs:
         python -u disney.py
         echo "scraper_status=success" >> $GITHUB_OUTPUT
 
-    - name: Check scraper output
+    - name: Check raw market coverage
+      id: coverage_raw
       run: |
-        if [ ! -f "disneyplus_prices.json" ]; then
-          echo "❌ 爬虫数据文件未生成"
-          exit 1
-        fi
-        python - <<'PY'
-        import json
-        import sys
-        with open("disneyplus_prices.json", encoding="utf-8") as f:
-            data = json.load(f)
-        countries = {k: v for k, v in data.items() if isinstance(v, list)}
-        plan_count = sum(len(plans) for plans in countries.values())
-        if not countries or plan_count == 0:
-            sys.exit("❌ disneyplus_prices.json 没有有效国家套餐数据")
-        print(f"✅ 爬虫数据文件生成成功,共 {len(countries)} 个国家,{plan_count} 个套餐")
-        PY
-        ls -la disneyplus_prices*.json
-        
+        baseline="$RUNNER_TEMP/previous-disneyplus_prices.json"
+        git show HEAD:disneyplus_prices.json > "$baseline"
+        python disney_publish_guard.py raw "$baseline" disneyplus_prices.json
+
     - name: Run rate converter
       id: converter
       env:
@@ -152,37 +140,16 @@ jobs:
         python disney_rate_converter.py
         echo "converter_status=success" >> $GITHUB_OUTPUT
         
-    - name: Check converter output
+    - name: Check processed market coverage
+      id: coverage_processed
       run: |
-        if [ ! -f "disneyplus_prices_processed.json" ]; then
-          echo "❌ 汇率转换文件未生成"
-          exit 1
-        fi
-        python - <<'PY'
-        import json
-        import sys
-        with open("disneyplus_prices_processed.json", encoding="utf-8") as f:
-            data = json.load(f)
-        countries = {
-            k: v for k, v in data.items()
-            if not k.startswith("_") and isinstance(v, dict) and isinstance(v.get("plans"), list)
-        }
-        plan_count = sum(len(v["plans"]) for v in countries.values())
-        priced_plan_count = sum(
-            1
-            for v in countries.values()
-            for plan in v["plans"]
-            if plan.get("monthly_price_cny") or plan.get("annual_price_cny")
-        )
-        if not countries or plan_count == 0 or priced_plan_count == 0:
-            sys.exit("❌ disneyplus_prices_processed.json 没有有效转换价格")
-        print(f"✅ 汇率转换文件生成成功,共 {len(countries)} 个国家,{plan_count} 个套餐,{priced_plan_count} 个已转换价格")
-        PY
-        ls -la disneyplus_prices_processed.json
-        
+        baseline="$RUNNER_TEMP/previous-disneyplus_prices_processed.json"
+        git show HEAD:disneyplus_prices_processed.json > "$baseline"
+        python disney_publish_guard.py processed "$baseline" disneyplus_prices_processed.json
+
     - name: Detect price changes and generate changelog
       id: price_changes
-      if: steps.converter.outputs.converter_status == 'success'
+      if: steps.coverage_processed.outcome == 'success'
       run: |
         echo "🔍 开始检测 Disney+ 价格变化..."
         python disney_price_change_detector.py
@@ -194,7 +161,7 @@ jobs:
         fi
 
     - name: Archive data with timestamp
-      if: steps.converter.outputs.converter_status == 'success'
+      if: steps.coverage_processed.outcome == 'success'
       run: |
         TIMESTAMP=$(date +'%Y%m%d_%H%M%S')
         YEAR=$(date +'%Y')
@@ -231,7 +198,7 @@ jobs:
         fi
         
     - name: Commit and push changes
-      if: steps.check_changes.outputs.changes == 'true'
+      if: steps.coverage_processed.outcome == 'success' && steps.check_changes.outputs.changes == 'true'
       run: |
         git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git config --local user.name "github-actions[bot]"
@@ -270,7 +237,6 @@ jobs:
         
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
-      if: always()
       with:
         name: disney-price-data-${{ github.run_number }}
         path: |
@@ -286,10 +252,15 @@ jobs:
       run: |
         echo "## Disney+ 价格爬虫执行报告" >> $GITHUB_STEP_SUMMARY
         echo "**执行时间:** $(date +'%Y-%m-%d %H:%M:%S %Z')" >> $GITHUB_STEP_SUMMARY
-        echo "**爬虫状态:** ${{ steps.scraper.outputs.scraper_status || '失败' }}" >> $GITHUB_STEP_SUMMARY
-        echo "**转换状态:** ${{ steps.converter.outputs.converter_status || '失败' }}" >> $GITHUB_STEP_SUMMARY
+        echo "**爬虫状态:** ${{ inputs.reuse_raw == true && '复用已有快照' || steps.scraper.outputs.scraper_status || '未完成' }}" >> $GITHUB_STEP_SUMMARY
+        echo "**转换状态:** ${{ steps.converter.outputs.converter_status || '未完成' }}" >> $GITHUB_STEP_SUMMARY
         echo "**文件变化:** ${{ steps.check_changes.outputs.changes || '否' }}" >> $GITHUB_STEP_SUMMARY
         
+        if [ "${{ steps.coverage_raw.outcome }}" = "failure" ] || [ "${{ steps.coverage_processed.outcome }}" = "failure" ]; then
+          echo "**发布状态:** ⛔ 覆盖检查未通过，保留上一版；缺失市场见上方。" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+
         # 价格变化信息
         CHANGES_COUNT="${{ steps.price_changes.outputs.changes_count }}"
         if [ "$CHANGES_COUNT" != "" ] && [ "$CHANGES_COUNT" != "0" ]; then
