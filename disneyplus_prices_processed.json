@@ -5,93 +5,269 @@
     "data": [
       {
         "rank": 1,
-        "country_code": "TR",
-        "country_name_cn": "土耳其",
+        "country_code": "EG",
+        "country_name_cn": "埃及",
         "plan_name": "Disney+ Premium",
-        "original_price": "TRY 449.90",
-        "currency": "TRY",
-        "price_cny": 58.7
+        "original_price": "EGP 170",
+        "currency": "EGP",
+        "price_cny": 21.06
       },
       {
         "rank": 2,
-        "country_code": "TW",
-        "country_name_cn": "中国台湾",
+        "country_code": "ID",
+        "country_name_cn": "印度尼西亚",
         "plan_name": "Disney+ Premium",
-        "original_price": "TWD 335",
-        "currency": "TWD",
-        "price_cny": 67.83
+        "original_price": "IDR 119000",
+        "currency": "IDR",
+        "price_cny": 43.31
       },
       {
         "rank": 3,
-        "country_code": "JP",
-        "country_name_cn": "日本",
+        "country_code": "IQ",
+        "country_name_cn": "伊拉克",
         "plan_name": "Disney+ Premium",
-        "original_price": "JPY 1670",
-        "currency": "JPY",
-        "price_cny": 69.23
+        "original_price": "IQD 9999",
+        "currency": "IQD",
+        "price_cny": 44.08
       },
       {
         "rank": 4,
-        "country_code": "CA",
-        "country_name_cn": "加拿大",
+        "country_code": "PS",
+        "country_name_cn": "巴勒斯坦",
         "plan_name": "Disney+ Premium",
-        "original_price": "CAD 16.99",
-        "currency": "CAD",
-        "price_cny": 78.93
+        "original_price": "USD 6.99",
+        "currency": "USD",
+        "price_cny": 46.87
       },
       {
         "rank": 5,
-        "country_code": "RO",
-        "country_name_cn": "罗马尼亚",
+        "country_code": "JO",
+        "country_name_cn": "约旦",
         "plan_name": "Disney+ Premium",
-        "original_price": "RON 59.99",
-        "currency": "RON",
-        "price_cny": 80.36
+        "original_price": "JOD 4.990",
+        "currency": "JOD",
+        "price_cny": 47.19
       },
       {
         "rank": 6,
-        "country_code": "KR",
-        "country_name_cn": "韩国",
+        "country_code": "DZ",
+        "country_name_cn": "阿尔及利亚",
         "plan_name": "Disney+ Premium",
-        "original_price": "KRW 16500",
-        "currency": "KRW",
-        "price_cny": 82.35
+        "original_price": "DZD 999",
+        "currency": "DZD",
+        "price_cny": 47.77
       },
       {
         "rank": 7,
-        "country_code": "BR",
-        "country_name_cn": "巴西",
+        "country_code": "MA",
+        "country_name_cn": "摩洛哥",
         "plan_name": "Disney+ Premium",
-        "original_price": "BRL 69.90",
-        "currency": "BRL",
-        "price_cny": 82.56
+        "original_price": "MAD 79",
+        "currency": "MAD",
+        "price_cny": 51.03
       },
       {
         "rank": 8,
-        "country_code": "HK",
-        "country_name_cn": "中国香港",
+        "country_code": "LB",
+        "country_name_cn": "黎巴嫩",
         "plan_name": "Disney+ Premium",
-        "original_price": "HKD 108",
-        "currency": "HKD",
-        "price_cny": 92.42
+        "original_price": "USD 7.99",
+        "currency": "USD",
+        "price_cny": 53.58
       },
       {
         "rank": 9,
-        "country_code": "NZ",
-        "country_name_cn": "新西兰",
+        "country_code": "TN",
+        "country_name_cn": "突尼斯",
         "plan_name": "Disney+ Premium",
-        "original_price": "NZD 25.99",
-        "currency": "NZD",
-        "price_cny": 93.27
+        "original_price": "USD 7.99",
+        "currency": "USD",
+        "price_cny": 53.58
       },
       {
         "rank": 10,
-        "country_code": "HU",
-        "country_name_cn": "匈牙利",
+        "country_code": "TH",
+        "country_name_cn": "泰国",
         "plan_name": "Disney+ Premium",
-        "original_price": "HUF 4890.00",
-        "currency": "HUF",
-        "price_cny": 95.55
+        "original_price": "THB 289",
+        "currency": "THB",
+        "price_cny": 56.67
+      }
+    ]
+  },
+  "EG": {
+    "name_cn": "埃及",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "EGP",
+        "plan_type": "standalone",
+        "monthly_price_original": "EGP 170",
+        "monthly_price_cny": "CNY 21.06",
+        "annual_price_original": "EGP 1700",
+        "annual_price_cny": "CNY 210.56"
+      }
+    ]
+  },
+  "ID": {
+    "name_cn": "印度尼西亚",
+    "plans": [
+      {
+        "plan_name": "Disney+ Standard with Ads",
+        "currency_code": "IDR",
+        "plan_type": "standalone",
+        "monthly_price_original": "IDR 59000",
+        "monthly_price_cny": "CNY 21.47",
+        "annual_price_original": null,
+        "annual_price_cny": null
+      },
+      {
+        "plan_name": "Disney+ Standard",
+        "currency_code": "IDR",
+        "plan_type": "standalone",
+        "monthly_price_original": "IDR 65000",
+        "monthly_price_cny": "CNY 23.65",
+        "annual_price_original": "IDR 450000",
+        "annual_price_cny": "CNY 163.77"
+      },
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "IDR",
+        "plan_type": "standalone",
+        "monthly_price_original": "IDR 119000",
+        "monthly_price_cny": "CNY 43.31",
+        "annual_price_original": "IDR 799000",
+        "annual_price_cny": "CNY 290.77"
+      }
+    ]
+  },
+  "IQ": {
+    "name_cn": "伊拉克",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "IQD",
+        "plan_type": "standalone",
+        "monthly_price_original": "IQD 9999",
+        "monthly_price_cny": "CNY 44.08",
+        "annual_price_original": "IQD 99990",
+        "annual_price_cny": "CNY 440.76"
+      }
+    ]
+  },
+  "PS": {
+    "name_cn": "巴勒斯坦",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 6.99",
+        "monthly_price_cny": "CNY 46.87",
+        "annual_price_original": "USD 68.99",
+        "annual_price_cny": "CNY 462.62"
+      }
+    ]
+  },
+  "JO": {
+    "name_cn": "约旦",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "JOD",
+        "plan_type": "standalone",
+        "monthly_price_original": "JOD 4.990",
+        "monthly_price_cny": "CNY 47.19",
+        "annual_price_original": "JOD 49.900",
+        "annual_price_cny": "CNY 471.95"
+      }
+    ]
+  },
+  "DZ": {
+    "name_cn": "阿尔及利亚",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "DZD",
+        "plan_type": "standalone",
+        "monthly_price_original": "DZD 999",
+        "monthly_price_cny": "CNY 47.77",
+        "annual_price_original": "DZD 9990",
+        "annual_price_cny": "CNY 477.71"
+      }
+    ]
+  },
+  "MA": {
+    "name_cn": "摩洛哥",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "MAD",
+        "plan_type": "standalone",
+        "monthly_price_original": "MAD 79",
+        "monthly_price_cny": "CNY 51.03",
+        "annual_price_original": "MAD 790",
+        "annual_price_cny": "CNY 510.30"
+      }
+    ]
+  },
+  "LB": {
+    "name_cn": "黎巴嫩",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 7.99",
+        "monthly_price_cny": "CNY 53.58",
+        "annual_price_original": "USD 79.90",
+        "annual_price_cny": "CNY 535.78"
+      }
+    ]
+  },
+  "TN": {
+    "name_cn": "突尼斯",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 7.99",
+        "monthly_price_cny": "CNY 53.58",
+        "annual_price_original": "USD 79.90",
+        "annual_price_cny": "CNY 535.78"
+      }
+    ]
+  },
+  "TH": {
+    "name_cn": "泰国",
+    "plans": [
+      {
+        "plan_name": "Disney+ Standard with Ads",
+        "currency_code": "THB",
+        "plan_type": "standalone",
+        "monthly_price_original": "THB 149",
+        "monthly_price_cny": "CNY 29.22",
+        "annual_price_original": null,
+        "annual_price_cny": null
+      },
+      {
+        "plan_name": "Disney+ Standard",
+        "currency_code": "THB",
+        "plan_type": "standalone",
+        "monthly_price_original": "THB 199",
+        "monthly_price_cny": "CNY 39.02",
+        "annual_price_original": "THB 1590",
+        "annual_price_cny": "CNY 311.79"
+      },
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "THB",
+        "plan_type": "standalone",
+        "monthly_price_original": "THB 289",
+        "monthly_price_cny": "CNY 56.67",
+        "annual_price_original": "THB 2290",
+        "annual_price_cny": "CNY 449.05"
       }
     ]
   },
@@ -135,6 +311,61 @@
         "monthly_price_cny": "CNY 30.52",
         "annual_price_original": null,
         "annual_price_cny": null
+      }
+    ]
+  },
+  "PH": {
+    "name_cn": "菲律宾",
+    "plans": [
+      {
+        "plan_name": "Disney+ Standard with Ads",
+        "currency_code": "PHP",
+        "plan_type": "standalone",
+        "monthly_price_original": "PHP 199",
+        "monthly_price_cny": "CNY 20.79",
+        "annual_price_original": null,
+        "annual_price_cny": null
+      },
+      {
+        "plan_name": "Disney+ Standard",
+        "currency_code": "PHP",
+        "plan_type": "standalone",
+        "monthly_price_original": "PHP 289",
+        "monthly_price_cny": "CNY 30.20",
+        "annual_price_original": "PHP 2290",
+        "annual_price_cny": "CNY 239.28"
+      },
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "PHP",
+        "plan_type": "standalone",
+        "monthly_price_original": "PHP 599",
+        "monthly_price_cny": "CNY 62.59",
+        "annual_price_original": "PHP 4850",
+        "annual_price_cny": "CNY 506.77"
+      }
+    ]
+  },
+  "ZA": {
+    "name_cn": "南非",
+    "plans": [
+      {
+        "plan_name": "Disney+ Basic",
+        "currency_code": "ZAR",
+        "plan_type": "standalone",
+        "monthly_price_original": "ZAR 49",
+        "monthly_price_cny": "CNY 18.49",
+        "annual_price_original": null,
+        "annual_price_cny": null
+      },
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "ZAR",
+        "plan_type": "standalone",
+        "monthly_price_original": "ZAR 179",
+        "monthly_price_cny": "CNY 67.56",
+        "annual_price_original": "ZAR 1590",
+        "annual_price_cny": "CNY 600.08"
       }
     ]
   },
@@ -327,6 +558,29 @@
       }
     ]
   },
+  "MY": {
+    "name_cn": "马来西亚",
+    "plans": [
+      {
+        "plan_name": "Disney+ Standard",
+        "currency_code": "MYR",
+        "plan_type": "standalone",
+        "monthly_price_original": "MYR 29.90",
+        "monthly_price_cny": "CNY 47.91",
+        "annual_price_original": "MYR 214.90",
+        "annual_price_cny": "CNY 344.36"
+      },
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "MYR",
+        "plan_type": "standalone",
+        "monthly_price_original": "MYR 49.90",
+        "monthly_price_cny": "CNY 79.96",
+        "annual_price_original": "MYR 289.90",
+        "annual_price_cny": "CNY 464.54"
+      }
+    ]
+  },
   "RO": {
     "name_cn": "罗马尼亚",
     "plans": [
@@ -488,6 +742,90 @@
         "monthly_price_cny": "CNY 41.22",
         "annual_price_original": null,
         "annual_price_cny": null
+      }
+    ]
+  },
+  "BH": {
+    "name_cn": "巴林",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 12.99",
+        "monthly_price_cny": "CNY 87.11",
+        "annual_price_original": "USD 129.90",
+        "annual_price_cny": "CNY 871.06"
+      }
+    ]
+  },
+  "KW": {
+    "name_cn": "科威特",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 12.99",
+        "monthly_price_cny": "CNY 87.11",
+        "annual_price_original": "USD 129.90",
+        "annual_price_cny": "CNY 871.06"
+      }
+    ]
+  },
+  "OM": {
+    "name_cn": "阿曼",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "USD",
+        "plan_type": "standalone",
+        "monthly_price_original": "USD 12.99",
+        "monthly_price_cny": "CNY 87.11",
+        "annual_price_original": "USD 129.90",
+        "annual_price_cny": "CNY 871.06"
+      }
+    ]
+  },
+  "SA": {
+    "name_cn": "沙特阿拉伯",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "SAR",
+        "plan_type": "standalone",
+        "monthly_price_original": "SAR 49.99",
+        "monthly_price_cny": "CNY 89.31",
+        "annual_price_original": "SAR 499.90",
+        "annual_price_cny": "CNY 893.06"
+      }
+    ]
+  },
+  "AE": {
+    "name_cn": "阿联酋",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "AED",
+        "plan_type": "standalone",
+        "monthly_price_original": "AED 49.99",
+        "monthly_price_cny": "CNY 91.28",
+        "annual_price_original": "AED 499.90",
+        "annual_price_cny": "CNY 912.76"
+      }
+    ]
+  },
+  "QA": {
+    "name_cn": "卡塔尔",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "QAR",
+        "plan_type": "standalone",
+        "monthly_price_original": "QAR 49.99",
+        "monthly_price_cny": "CNY 91.64",
+        "annual_price_original": "QAR 499.90",
+        "annual_price_cny": "CNY 916.38"
       }
     ]
   },
@@ -1091,6 +1429,20 @@
         "monthly_price_cny": "CNY 42.85",
         "annual_price_original": null,
         "annual_price_cny": null
+      }
+    ]
+  },
+  "IL": {
+    "name_cn": "以色列",
+    "plans": [
+      {
+        "plan_name": "Disney+ Premium",
+        "currency_code": "ILS",
+        "plan_type": "standalone",
+        "monthly_price_original": "ILS 49.90",
+        "monthly_price_cny": "CNY 100.72",
+        "annual_price_original": "ILS 499.00",
+        "annual_price_cny": "CNY 1007.23"
       }
     ]
   },
@@ -3665,25 +4017,25 @@
         "currency_code": "CHF",
         "plan_type": "standalone",
         "monthly_price_original": "CHF 16.90",
-        "monthly_price_cny": "CNY 130.20",
+        "monthly_price_cny": "CNY 130.26",
         "annual_price_original": "CHF 169.00",
-        "annual_price_cny": "CNY 1301.98"
+        "annual_price_cny": "CNY 1302.62"
       },
       {
         "plan_name": "Disney+ Premium",
         "currency_code": "CHF",
         "plan_type": "standalone",
         "monthly_price_original": "CHF 23.40",
-        "monthly_price_cny": "CNY 180.27",
+        "monthly_price_cny": "CNY 180.36",
         "annual_price_original": "CHF 234.90",
-        "annual_price_cny": "CNY 1809.68"
+        "annual_price_cny": "CNY 1810.57"
       },
       {
         "plan_name": "Extra Member",
         "currency_code": "CHF",
         "plan_type": "add_on",
         "monthly_price_original": "CHF 8.90",
-        "monthly_price_cny": "CNY 68.57",
+        "monthly_price_cny": "CNY 68.60",
         "annual_price_original": null,
         "annual_price_cny": null
       }
@@ -3697,7 +4049,7 @@
         "currency_code": "CHF",
         "plan_type": "standalone",
         "monthly_price_original": "CHF 9.90",
-        "monthly_price_cny": "CNY 76.27",
+        "monthly_price_cny": "CNY 76.31",
         "annual_price_original": null,
         "annual_price_cny": null
       },
@@ -3706,18 +4058,18 @@
         "currency_code": "CHF",
         "plan_type": "standalone",
         "monthly_price_original": "CHF 16.90",
-        "monthly_price_cny": "CNY 130.20",
+        "monthly_price_cny": "CNY 130.26",
         "annual_price_original": "CHF 169.00",
-        "annual_price_cny": "CNY 1301.98"
+        "annual_price_cny": "CNY 1302.62"
       },
       {
         "plan_name": "Disney+ Premium",
         "currency_code": "CHF",
         "plan_type": "standalone",
         "monthly_price_original": "CHF 23.40",
-        "monthly_price_cny": "CNY 180.27",
+        "monthly_price_cny": "CNY 180.36",
         "annual_price_original": "CHF 234.00",
-        "annual_price_cny": "CNY 1802.75"
+        "annual_price_cny": "CNY 1803.63"
       },
       {
         "plan_name": "Extra Member — Disney+ Standard With Ads",
@@ -3725,7 +4077,7 @@
         "plan_type": "add_on",
         "base_plan": "Disney+ Standard With Ads",
         "monthly_price_original": "CHF 7.90",
-        "monthly_price_cny": "CNY 60.86",
+        "monthly_price_cny": "CNY 60.89",
         "annual_price_original": null,
         "annual_price_cny": null
       },
@@ -3735,7 +4087,7 @@
         "plan_type": "add_on",
         "base_plan": "Disney+ Standard",
         "monthly_price_original": "CHF 8.90",
-        "monthly_price_cny": "CNY 68.57",
+        "monthly_price_cny": "CNY 68.60",
         "annual_price_original": null,
         "annual_price_cny": null
       },
@@ -3745,7 +4097,7 @@
         "plan_type": "add_on",
         "base_plan": "Disney+ Premium",
         "monthly_price_original": "CHF 8.90",
-        "monthly_price_cny": "CNY 68.57",
+        "monthly_price_cny": "CNY 68.60",
         "annual_price_original": null,
         "annual_price_cny": null
       }
