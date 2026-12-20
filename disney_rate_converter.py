@@ -1,10 +1,14 @@
 import json
+import logging
 import requests
 import re
 import time
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+from functools import lru_cache
 
 import os
+
+logger = logging.getLogger(__name__)
 
 # --- Configuration ---
 
@@ -110,7 +114,29 @@ COUNTRY_INFO = {
     "HT": {"name_en": "Haiti","name_cn": "海地","currency": "USD","symbol": "$","decimal": ",","thousand": "."},
     "SV": {"name_en": "El Salvador","name_cn": "萨尔瓦多","currency": "USD","symbol": "$","decimal": ".","thousand": ","},
     "JP": {"name_en": "Japan","name_cn": "日本","currency": "JPY","symbol": "¥","decimal": ".","thousand": ","},
-    "HK": {"name_en": "Hong Kong","name_cn": "中国香港","currency": "HKD","symbol": "HK$","decimal": ".","thousand": ","}
+    "HK": {"name_en": "Hong Kong","name_cn": "中国香港","currency": "HKD","symbol": "HK$","decimal": ".","thousand": ","},
+    # Currency defaults reflect Disney+ quotes, not necessarily local legal tender.
+    "AE": {"name_en": "United Arab Emirates", "name_cn": "阿联酋", "currency": "AED", "symbol": "AED", "decimal": ".", "thousand": ","},
+    "BH": {"name_en": "Bahrain", "name_cn": "巴林", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "DZ": {"name_en": "Algeria", "name_cn": "阿尔及利亚", "currency": "DZD", "symbol": "DZD", "decimal": ".", "thousand": ","},
+    "EG": {"name_en": "Egypt", "name_cn": "埃及", "currency": "EGP", "symbol": "EGP", "decimal": ".", "thousand": ","},
+    "ID": {"name_en": "Indonesia", "name_cn": "印度尼西亚", "currency": "IDR", "symbol": "Rp", "decimal": ",", "thousand": "."},
+    "IL": {"name_en": "Israel", "name_cn": "以色列", "currency": "ILS", "symbol": "NIS", "decimal": ".", "thousand": ","},
+    "IQ": {"name_en": "Iraq", "name_cn": "伊拉克", "currency": "IQD", "symbol": "IQD", "decimal": ".", "thousand": ","},
+    "JO": {"name_en": "Jordan", "name_cn": "约旦", "currency": "JOD", "symbol": "JOD", "decimal": ".", "thousand": ","},
+    "KW": {"name_en": "Kuwait", "name_cn": "科威特", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "LB": {"name_en": "Lebanon", "name_cn": "黎巴嫩", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "MA": {"name_en": "Morocco", "name_cn": "摩洛哥", "currency": "MAD", "symbol": "MAD", "decimal": ".", "thousand": ","},
+    "MY": {"name_en": "Malaysia", "name_cn": "马来西亚", "currency": "MYR", "symbol": "RM", "decimal": ".", "thousand": ","},
+    "OM": {"name_en": "Oman", "name_cn": "阿曼", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "PH": {"name_en": "Philippines", "name_cn": "菲律宾", "currency": "PHP", "symbol": "₱", "decimal": ".", "thousand": ","},
+    "PS": {"name_en": "Palestine", "name_cn": "巴勒斯坦", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "QA": {"name_en": "Qatar", "name_cn": "卡塔尔", "currency": "QAR", "symbol": "QAR", "decimal": ".", "thousand": ","},
+    "SA": {"name_en": "Saudi Arabia", "name_cn": "沙特阿拉伯", "currency": "SAR", "symbol": "SAR", "decimal": ".", "thousand": ","},
+    "TH": {"name_en": "Thailand", "name_cn": "泰国", "currency": "THB", "symbol": "THB", "decimal": ".", "thousand": ","},
+    "TN": {"name_en": "Tunisia", "name_cn": "突尼斯", "currency": "USD", "symbol": "$", "decimal": ".", "thousand": ","},
+    "ZA": {"name_en": "South Africa", "name_cn": "南非", "currency": "ZAR", "symbol": "R", "decimal": ".", "thousand": ",",
+           "currency_aliases": (("r", "ZAR"),)},
 }
 
 
@@ -191,31 +217,42 @@ STANDALONE_NAMES = {
 }
 _CURRENCY_MARKERS = {k: v for k, v in CURRENCY_SYMBOLS_TO_CODES.items() if k != "$"}
 _CURRENCY_MARKERS.update({v["currency"].lower(): v["currency"] for v in COUNTRY_INFO.values()})
-_CURRENCY_MARKERS.update({"nt$": "TWD", "us$": "USD", "au$": "AUD", "c$": "CAD"})
-_MARKER = "|".join(re.escape(x) for x in sorted(_CURRENCY_MARKERS, key=len, reverse=True)) + r"|\$"
-_MARKER = rf"(?:{_MARKER})"
-_MONEY = rf"(?:(?P<prefix>{_MARKER})\s*)?(?:\$\s*)?(?P<amount>\d+(?:[.,'’\u00a0\u202f]\d+)*)(?:\s*(?P<suffix>{_MARKER})(?![a-z]))?"
+_CURRENCY_MARKERS.update({
+    "nt$": "TWD", "us$": "USD", "au$": "AUD", "c$": "CAD",
+    "rp": "IDR", "rm": "MYR", "₱": "PHP", "nis": "ILS", "₪": "ILS",
+})
 _MONTH = r"monthly|mensual|mensuel|mensal|maandelijks|monatlich|mes|mois|month"
 _YEAR = r"annual|anual|annuel|jaarlijks|jährlich|yearly|year"
 _PERIOD = rf"(?P<period>{_MONTH}|{_YEAR})\b"
-_PREFIX_PRICE = re.compile(rf"\b{_PERIOD}\s*:\s*{_MONEY}", re.I)
-_SUFFIX_PRICE = re.compile(rf"{_MONEY}\s*(?:/|por\s+|per\s+)?\s*{_PERIOD}", re.I)
-_MONEY_RE = re.compile(_MONEY, re.I)
 _ADDON_LABEL = re.compile(r"(?P<label>Disney\+[^:]*?|Monthly\s*\([^)]*\))\s*:\s*", re.I)
 
 
-def _money_value(match, country):
+@lru_cache(maxsize=16)
+def _money_patterns(local_aliases):
+    # Single-letter aliases such as ZA's R must not alter other markets.
+    markers = _CURRENCY_MARKERS | dict(local_aliases)
+    marker = "(?:" + "|".join(re.escape(x) for x in sorted(markers, key=len, reverse=True)) + r"|\$)"
+    money = rf"(?:(?P<prefix>{marker})\s*)?(?:\$\s*)?(?P<amount>\d+(?:[.,'’\u00a0\u202f]\d+)*)(?:\s*(?P<suffix>{marker})(?![a-z]))?"
+    return (
+        markers,
+        re.compile(rf"\b{_PERIOD}(?:\s+payment\s+plan)?\s*:\s*{money}", re.I),
+        re.compile(rf"{money}\s*(?:/|por\s+|per\s+)?\s*{_PERIOD}", re.I),
+        re.compile(money, re.I),
+    )
+
+
+def _money_value(match, country, currency_markers):
     markers = [match.group("prefix"), match.group("suffix")]
-    explicit = {_CURRENCY_MARKERS[m.lower()] for m in markers if m and m != "$"}
+    explicit = {currency_markers[m.lower()] for m in markers if m and m != "$"}
     if len(explicit) > 1:
         return None
     currency = next(iter(explicit), country.get("currency"))
     raw = re.sub(r"['’\u00a0\u202f]", "", match.group("amount"))
     decimal = country.get("decimal", ".")
+    thousands = country.get("thousand", "," if decimal == "." else ".")
     # 拉美美元报价的小数点格式与本币不同。
     if currency != country.get("currency") and currency == "USD":
-        decimal = "."
-    thousands = "," if decimal == "." else "."
+        decimal, thousands = ".", ","
     raw = raw.replace(thousands, "").replace(decimal, ".")
     try:
         value = Decimal(raw)
@@ -227,8 +264,9 @@ def _money_value(match, country):
 def extract_prices_and_currency(price_text, country_details):
     """解析直接报价；不把年付折合月价或第三方渠道价格当作直接报价。"""
     text = price_text.split("If you are billed through", 1)[0]
+    markers, prefix_price, suffix_price, money = _money_patterns(country_details.get("currency_aliases", ()))
     matches = sorted(
-        [*_PREFIX_PRICE.finditer(text), *_SUFFIX_PRICE.finditer(text)],
+        [*prefix_price.finditer(text), *suffix_price.finditer(text)],
         key=lambda match: match.start(),
     )
     values = {}
@@ -239,14 +277,14 @@ def extract_prices_and_currency(price_text, country_details):
         values.setdefault("_spans", []).append(match.span())
         if period == "annual" and re.match(r"\s*(?:por mês|per month|/month)", text[match.end():], re.I):
             continue
-        value = _money_value(match, country_details)
+        value = _money_value(match, country_details, markers)
         if value:
             values.setdefault(period, value)
     values.pop("_spans", None)
     if not values and not matches:
         # 无周期的单项报价（例如仅列币种与金额）。
-        match = _MONEY_RE.match(text.strip())
-        if match and (value := _money_value(match, country_details)):
+        match = money.fullmatch(text.strip())
+        if match and (value := _money_value(match, country_details, markers)):
             values["monthly"] = value
     currencies = {currency for _, currency in values.values()}
     if len(currencies) > 1:
@@ -256,11 +294,12 @@ def extract_prices_and_currency(price_text, country_details):
 
 def _addon_rates(text, country):
     """保留额外成员随基础方案变化的费率，不挑一条代表整个市场。"""
+    markers, _, _, money = _money_patterns(country.get("currency_aliases", ()))
     labels = list(_ADDON_LABEL.finditer(text))
     for i, match in enumerate(labels):
         end = labels[i + 1].start() if i + 1 < len(labels) else len(text)
-        quote = _MONEY_RE.match(text[match.end():end].strip())
-        if quote and (value := _money_value(quote, country)):
+        quote = money.match(text[match.end():end].strip())
+        if quote and (value := _money_value(quote, country, markers)):
             label = match.group("label").strip()
             label = re.sub(r"^Monthly\s*\((.*)\)$", r"\1", label, flags=re.I)
             yield label, value
@@ -352,9 +391,13 @@ def sort_by_premium_plan_cny(processed_data):
 
 def process_prices(data, rates):
     processed = {}
+    unknown_markets = []
+    unparsed_markets = []
+    missing_rates = set()
     for country_iso, plans in data.items():
         country = COUNTRY_INFO.get(country_iso)
         if not country:
+            unknown_markets.append(country_iso)
             continue
         rows = []
         for plan in plans:
@@ -375,6 +418,8 @@ def process_prices(data, rates):
             for display_name, prices, currency, kind, base in quotes:
                 if not prices:
                     continue
+                if rates and currency not in rates:
+                    missing_rates.add(currency)
                 row = {"plan_name": display_name, "currency_code": currency, "plan_type": kind}
                 if base:
                     row["base_plan"] = base
@@ -386,6 +431,14 @@ def process_prices(data, rates):
                 rows.append(row)
         if rows:
             processed[country_iso] = {"name_cn": country["name_cn"], "plans": rows}
+        elif plans:
+            unparsed_markets.append(country_iso)
+    if unknown_markets:
+        logger.warning("缺少报价市场配置，未处理：%s", ", ".join(sorted(unknown_markets)))
+    if unparsed_markets:
+        logger.warning("未解析到有效的月付或年付报价：%s", ", ".join(sorted(unparsed_markets)))
+    if missing_rates:
+        logger.warning("缺少汇率，仍保留原币报价：%s", ", ".join(sorted(missing_rates)))
     return sort_by_premium_plan_cny(processed)
 
 
