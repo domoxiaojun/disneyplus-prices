@@ -372,18 +372,18 @@
   "HR": [
     {
       "plan": "Disney+ Standard",
-      "price": "Monthly: €9.99 Select plan Annual: €99.90 Select plan",
-      "last_published_date": "2026-05-04T20:17:25.000Z"
+      "price": "Monthly: €9.99* Select plan *Price on 10 September: €9.99 Annual: €99.90* Select plan *Price on 10 September: €99.90",
+      "last_published_date": "2026-12-15T19:26:50.000Z"
     },
     {
       "plan": "Disney+ Premium",
-      "price": "Monthly: €13.99 Select plan Annual: €139.90 Select plan",
-      "last_published_date": "2026-05-04T20:17:25.000Z"
+      "price": "Monthly: €13.99* Select plan *Price on 10 September: €13.99 Annual: €139.90* Select plan *Price on 10 September: €139.90",
+      "last_published_date": "2026-12-15T19:26:50.000Z"
     },
     {
       "plan": "Extra Member",
-      "price": "Monthly: €5.99",
-      "last_published_date": "2026-05-04T20:17:25.000Z"
+      "price": "Monthly: €5.99* *Price on 10 September: €5.99",
+      "last_published_date": "2026-12-15T19:26:50.000Z"
     }
   ],
   "CZ": [
