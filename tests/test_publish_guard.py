@@ -6,12 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_price_pipeline import RATES, read
+from test_price_pipeline import DEC13_PUBLISHED, RATES, read
 from disney_rate_converter import process_prices
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = "disneyplus_prices.json"
-PROCESSED = "disneyplus_prices_processed.json"
+# Freeze the reference feeds: the live main-branch snapshots change every week.
+RAW = "archive/2026/12/disneyplus_prices_20261220_103956.json"
+PROCESSED = "archive/2026/12/disneyplus_prices_processed_20261220_103956.json"
 
 
 class PublishGuardTests(unittest.TestCase):
@@ -37,7 +38,7 @@ class PublishGuardTests(unittest.TestCase):
         raw = read("archive/2026/12/disneyplus_prices_20261206_081534.json")
         for stage, old, candidate, count in [
             ("raw", read(RAW), raw, 101),
-            ("processed", read(PROCESSED), process_prices(raw, RATES), 81),
+            ("processed", read(PROCESSED), process_prices(raw, RATES), 101),
         ]:
             with self.subTest(stage=stage):
                 rc, report = self.run_guard(stage, old, candidate)
@@ -45,7 +46,7 @@ class PublishGuardTests(unittest.TestCase):
                 self.assertIn(f"保留 {count}/{count}", report)
 
     def test_taiwan_only_is_blocked_at_either_stage(self):
-        for stage, name, count in [("raw", RAW, 101), ("processed", PROCESSED, 81)]:
+        for stage, name, count in [("raw", RAW, 101), ("processed", PROCESSED, 101)]:
             with self.subTest(stage=stage):
                 old = read(name)
                 rc, report = self.run_guard(stage, old, {"TW": old["TW"]})
@@ -54,6 +55,11 @@ class PublishGuardTests(unittest.TestCase):
                 missing = next(line for line in report.splitlines() if line.startswith("缺失市场："))
                 self.assertEqual(set(missing.removeprefix("缺失市场：").split(", ")),
                                  {code for code in old if len(code) == 2} - {"TW"})
+
+    def test_old_processed_archive_cannot_replace_restored_market_coverage(self):
+        rc, report = self.run_guard("processed", read(PROCESSED), read(DEC13_PUBLISHED))
+        self.assertEqual(rc, 1, report)
+        self.assertIn("保留 81/101", report)
 
     def test_new_markets_cannot_replace_missing_ones(self):
         row = [{"plan": "Disney+ Standard", "price": "Monthly: USD 1.99"}]
